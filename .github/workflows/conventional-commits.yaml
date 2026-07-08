@@ -1,0 +1,49 @@
+name: Conventional Commits
+
+on:
+  workflow_call:
+    inputs:
+      fail-on-error:
+        required: false
+        type: string
+        default: 'true'
+        description: >
+          When true (default), a non-conventional PR title fails the job.
+          Set to false to report the issue without blocking the PR.
+
+concurrency:
+  group: conventional-commits-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: PR Title
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+
+    steps:
+      - name: Validate PR title
+        continue-on-error: ${{ inputs.fail-on-error != 'true' }}
+        uses: amannn/action-semantic-pull-request@v5
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          types: |
+            feat
+            fix
+            chore
+            docs
+            style
+            refactor
+            perf
+            test
+            build
+            ci
+            revert
+          requireScope: false
+          subjectPattern: ^(?!.*[A-Z])(?!.*\s$)[a-z].+$
+          subjectPatternError: >
+            The PR title description must be all
+            lowercase and must not end with whitespace. Example:
+            "feat: add health endpoint" instead of
+            "feat: Add health endpoint ".

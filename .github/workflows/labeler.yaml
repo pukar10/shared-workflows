@@ -1,0 +1,68 @@
+name: PR Labeler
+
+on:
+  workflow_call:
+
+concurrency:
+  group: labeler-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  commit-type-labels:
+    name: Commit Type Labels
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+
+    steps:
+      - name: Apply label based on PR title
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          TYPE=$(echo "$PR_TITLE" | grep -oP '^[a-z]+' || true)
+
+          case "$TYPE" in
+            feat)     LABEL="feature" ;;
+            fix)      LABEL="bug" ;;
+            chore)    LABEL="chore" ;;
+            docs)     LABEL="documentation" ;;
+            refactor) LABEL="refactor" ;;
+            test)     LABEL="test" ;;
+            ci)       LABEL="ci" ;;
+            style)    LABEL="style" ;;
+            perf)     LABEL="performance" ;;
+            build)    LABEL="build" ;;
+            *)
+              echo "PR title type '$TYPE' does not map to a label. Skipping."
+              exit 0
+              ;;
+          esac
+
+          echo "Applying label '$LABEL' to PR #$PR_NUMBER"
+
+          gh pr edit "$PR_NUMBER" --add-label "$LABEL" --repo "$GITHUB_REPOSITORY"
+
+  path-labels:
+    name: Path Labels
+    needs: commit-type-labels
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Apply labels based on changed files
+        uses: actions/labeler@v5
+        with:
+          dot: true
+          sync-labels: false

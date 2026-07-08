@@ -1,0 +1,80 @@
+name: Next.js CI
+
+on:
+  workflow_call:
+    inputs:
+      node-version:
+        required: false
+        type: string
+        default: "24"
+        description: "Node.js version to use."
+
+      working-directory:
+        required: false
+        type: string
+        default: "."
+        description: "Directory containing the Next.js app."
+
+      run-tests:
+        required: false
+        type: boolean
+        default: false
+        description: "Run npm test if the project has tests."
+
+      fail-on-error:
+        required: false
+        type: boolean
+        default: true
+        description: "When false, checks run in advisory mode."
+
+concurrency:
+  group: nextjs-ci-${{ inputs.working-directory }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  nextjs-ci:
+    name: Next.js CI
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js ${{ inputs.node-version }}
+        uses: actions/setup-node@v6
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: npm
+          cache-dependency-path: ${{ inputs.working-directory }}/package-lock.json
+
+      - name: Cache Next.js build cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ inputs.working-directory }}/.next/cache
+          key: nextjs-${{ runner.os }}-${{ inputs.node-version }}-${{ hashFiles(format('{0}/package-lock.json', inputs.working-directory)) }}-${{ hashFiles(format('{0}/src/**/*', inputs.working-directory)) }}
+          restore-keys: |
+            nextjs-${{ runner.os }}-${{ inputs.node-version }}-${{ hashFiles(format('{0}/package-lock.json', inputs.working-directory)) }}-
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        continue-on-error: ${{ !inputs.fail-on-error }}
+        run: npm run lint
+
+      - name: Type check
+        continue-on-error: ${{ !inputs.fail-on-error }}
+        run: npm run typecheck
+
+      - name: Test
+        if: ${{ inputs.run-tests }}
+        continue-on-error: ${{ !inputs.fail-on-error }}
+        run: npm test
+
+      - name: Build
+        continue-on-error: ${{ !inputs.fail-on-error }}
+        run: npm run build

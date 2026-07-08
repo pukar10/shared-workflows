@@ -1,0 +1,66 @@
+name: Trivy Container Scan
+
+on:
+  workflow_call:
+    inputs:
+      image:
+        required: true
+        type: string
+        description: >
+          Full image reference to scan, including registry and tag.
+          Example: ghcr.io/oneglobe/sample-tenant-api:sha-abc1234
+          Typically passed from build-push.yml's "image" output.
+
+      fail-on-findings:
+        required: false
+        type: string
+        default: "true"
+        description: >
+          When true (default), vulnerabilities at or above the severity
+          threshold cause the job to fail.  Set to false for advisory mode.
+
+      severity:
+        required: false
+        type: string
+        default: "CRITICAL,HIGH"
+        description: >
+          Comma-separated list of severity levels to report.
+          Options: UNKNOWN, LOW, MEDIUM, HIGH, CRITICAL.
+          Default "CRITICAL,HIGH" focuses on the most actionable findings.
+          Vulnerabilities below these levels are ignored.
+
+      ignore-unfixed:
+        required: false
+        type: string
+        default: "true"
+        description: >
+          When true (default), skip vulnerabilities that don't have a fix
+          available yet.  This reduces noise — you can't act on unfixed
+          CVEs anyway.  Set to false to see everything.
+
+concurrency:
+  group: trivy-${{ github.ref }}-${{ inputs.image }}
+  cancel-in-progress: true
+
+jobs:
+  trivy:
+    name: Trivy Image Scan
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run Trivy scan
+        uses: aquasecurity/trivy-action@0.35.0
+        with:
+          scan-type: "image"
+          image-ref: ${{ inputs.image }}
+          severity: ${{ inputs.severity }}
+          ignore-unfixed: ${{ inputs.ignore-unfixed }}
+          exit-code: ${{ inputs.fail-on-findings == 'true' && '1' || '0' }}
+          format: "table"

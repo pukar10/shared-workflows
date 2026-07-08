@@ -1,0 +1,44 @@
+name: Release Please
+
+on:
+  workflow_call:
+    inputs:
+      config-file:
+        required: false
+        type: string
+        default: ".github/release-please-config.json"
+        description: >
+          Path to the Release Please config file in the consumer's repo.
+          This file defines packages, release types, changelog sections,
+          and other settings.
+
+      manifest-file:
+        required: false
+        type: string
+        default: ".github/release-please-manifest.json"
+        description: >
+          Path to the Release Please manifest file.  This JSON file maps
+          package paths to their current versions.  Release Please
+          reads it to know the current version and updates it when a
+          release PR is merged.
+
+concurrency:
+  group: release-please-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  release-please:
+    name: Release Please
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: write
+      pull-requests: write
+
+    steps:
+      - name: Run Release Please
+        uses: googleapis/release-please-action@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          config-file: ${{ inputs.config-file }}
+          manifest-file: ${{ inputs.manifest-file }}
