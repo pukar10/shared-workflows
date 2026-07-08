@@ -1,0 +1,107 @@
+# .github/workflows/build-publish-nextjs.yml
+name: Build and Publish Next.js Image
+
+on:
+  workflow_call:
+    inputs:
+      image_name:
+        required: true
+        type: string
+        description: "Docker image name without registry prefix"
+      context:
+        required: false
+        type: string
+        default: "."
+        description: "Docker build context"
+      dockerfile:
+        required: false
+        type: string
+        default: "./Dockerfile"
+        description: "Path to Dockerfile"
+    outputs:
+      image:
+        description: "Full image path with tag"
+        value: ${{ jobs.build-publish.outputs.image }}
+      image_tag:
+        description: "Short SHA image tag"
+        value: ${{ jobs.build-publish.outputs.image_tag }}
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-publish:
+    name: Build and publish image
+    runs-on: ubuntu-latest
+
+    outputs:
+      image: ${{ steps.image.outputs.image }}
+      image_tag: ${{ steps.meta.outputs.version }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Validate Docker build files
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          CONTEXT="${{ inputs.context }}"
+          DOCKERFILE="${{ inputs.dockerfile }}"
+
+          [[ -d "$CONTEXT" ]] || {
+            echo "Build context '$CONTEXT' does not exist."
+            exit 1
+          }
+
+          [[ -f "$DOCKERFILE" ]] || {
+            echo "Dockerfile '$DOCKERFILE' does not exist."
+            exit 1
+          }
+
+          echo "Build context: $CONTEXT"
+          echo "Dockerfile: $DOCKERFILE"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Generate lowercase image name
+        id: image
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          OWNER="$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')"
+          IMAGE_NAME="$(echo '${{ inputs.image_name }}' | tr '[:upper:]' '[:lower:]')"
+
+          echo "name=ghcr.io/$OWNER/$IMAGE_NAME" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/$OWNER/$IMAGE_NAME:sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ steps.image.outputs.name }}
+          tags: |
+            type=sha,prefix=sha-,format=short
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build and publish Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ inputs.context }}
+          file: ${{ inputs.dockerfile }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
